@@ -1,0 +1,256 @@
+/* Email form */
+.profile-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.profile-tabs .btn,
+.finder-title .btn {
+  border-radius: var(--radius-full);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+}
+
+a.btn-primary:hover {
+  color: white;
+}
+
+.notice {
+  padding: 0.9rem 1.25rem;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fcd34d;
+}
+
+.help-text {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.help-text strong {
+  color: var(--text-primary);
+}
+
+.text-success {
+  color: #4ade80;
+}
+
+.text-error {
+  color: #f87171;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+textarea.message-body {
+  font-family: inherit;
+  line-height: 1.6;
+  min-height: 350px;
+}
+
+.attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.attachment-name {
+  flex: 1;
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.attachment-name div {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.send-status {
+  min-height: 1.5rem;
+  margin-top: 0.75rem;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.send-status:not(.text-success, .text-error) {
+  color: var(--text-secondary);
+}
+
+.footer {
+  padding: 2rem 1rem 1.5rem;
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.footer strong {
+  color: #818cf8;
+}
+
+.footer span {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Job finder */
+.finder-title {
+  flex-wrap: wrap;
+}
+
+.finder-title .btn {
+  margin-left: auto;
+}
+
+.finder-title .btn svg {
+  color: inherit;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  list-style: none;
+}
+
+.keywords li {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  background: rgba(99, 102, 241, 0.12);
+  font-size: 0.8rem;
+}
+
+.source-summary {
+  display: inline-block;
+  margin-right: 1.5rem;
+}
+
+.empty-state {
+  margin-top: 1rem;
+  padding: 2rem;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.table-wrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.jobs-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.jobs-table th,
+.jobs-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jobs-table th {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.jobs-table a {
+  color: #a5b4fc;
+  font-weight: 500;
+}
+
+.jobs-table a:hover {
+  text-decoration: underline;
+}
+
+.jobs-table input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent-primary);
+}
+
+.job-experience {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.job-email {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.source-tag {
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.source-tag.infopark {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+}
+
+.source-tag.technopark {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.send-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 600px) {
+  textarea.message-body {
+    min-height: 250px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
