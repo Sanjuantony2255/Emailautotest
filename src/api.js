@@ -1,5 +1,5 @@
 import { matchKeywords } from '../shared/matching.js';
-import { profiles } from '../shared/profiles.js';
+import { profiles, SENDER } from '../shared/profiles.js';
 import { sendWithGmail } from './gmail.js';
 
 // GitHub Pages has no server: jobs come from a snapshot made at build time, and emails go out either through
@@ -61,12 +61,13 @@ const post = (url, accessKey, body) => request(url, {
   body: JSON.stringify(body),
 });
 
-/** Sends one email to one address ({ to, subject, text, profile }), with the profile's attachment. */
+/** Sends one email ({ to, subject, text, profile }) from SENDER, with the profile's attachment. */
 export function sendEmail(message, accessKey) {
   if (!IS_STATIC) return post('/api/send-email', accessKey, message);
   const profile = profiles[message.profile];
   return sendWithGmail({
     clientId: GOOGLE_CLIENT_ID,
+    from: SENDER,
     to: message.to,
     subject: message.subject,
     text: message.text,
@@ -79,10 +80,13 @@ export function sendEmail(message, accessKey) {
 /** Signs in to Gmail without sending anything. */
 export const verifyEmail = (accessKey) => post('/api/verify-email', accessKey, {});
 
-/** A Gmail draft. With several recipients they go in Bcc, so they do not see each other's addresses. */
-export function gmailLink({ to, subject, text }) {
+/**
+ * A Gmail draft. With several recipients and `hideRecipients` (the default) they go in Bcc, so they do not
+ * see each other's addresses. authuser opens it in the sender's account when several are signed in.
+ */
+export function gmailLink({ to, subject, text, hideRecipients = true }) {
   const list = Array.isArray(to) ? to : [to];
-  const addressing = list.length > 1 ? { bcc: list.join(',') } : { to: list[0] ?? '' };
-  const query = new URLSearchParams({ view: 'cm', fs: '1', ...addressing, su: subject, body: text });
+  const addressing = list.length > 1 && hideRecipients ? { bcc: list.join(',') } : { to: list.join(',') };
+  const query = new URLSearchParams({ authuser: SENDER.email, view: 'cm', fs: '1', ...addressing, su: subject, body: text });
   return `https://mail.google.com/mail/?${query}`;
 }

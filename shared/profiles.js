@@ -2,7 +2,7 @@ export const profiles = {
   QA: {
     id: 'QA',
     title: 'QA Engineer',
-    subject: "Application for Software Test Engineer/ QA Engineer",
+    subject: "Application for Software Test Engineer / QA Engineer – Sanju Antony, MCA",
     body: `Dear Sir/Madam,
 
 I have recently completed my Master of Computer Applications (MCA) and completed an internship in Software Testing at Camerin Innovative Solutions. I also gained practical experience in software testing and web development through the NextGen Employability Program conducted by Edunet Foundation in collaboration with EY.
@@ -34,7 +34,7 @@ MCA
   FullStack: {
     id: 'FullStack',
     title: 'Full Stack Developer',
-    subject: "Application for Full stack Developer / Web Developer",
+    subject: "Application for Full Stack Developer / Web Developer – Sanju Antony, MCA",
     body: `Dear Sir/Madam,
 
 I am writing to express my interest in the position at your organization. As a recent graduate of the NextGen Employability Program conducted by Edunet Foundation in collaboration with EY, I have gained strong practical knowledge in full stack development with a focus on the MERN stack.
@@ -75,7 +75,7 @@ MCA
   AssociateSE: {
     id: 'AssociateSE',
     title: 'Associate SE',
-    subject: "Application for Associate Software Engineer",
+    subject: "Application for Associate Software Engineer – Sanju Antony, MCA",
     body: `Dear Sir/Madam,
 
 I am writing to express my interest in the position at your organization. As a recent graduate of the NextGen Employability Program conducted by Edunet Foundation in collaboration with EY, I have gained strong practical knowledge in full stack development with a focus on the MERN stack.
@@ -142,3 +142,46 @@ Sanju Antony
 
 // Jobs at this company are listed but never pre-selected for emailing.
 export const CURRENT_EMPLOYER = 'kenland';
+
+// Every email goes out from this account. Automatic sending refuses to use any other Google account.
+export const SENDER = { name: 'Sanju Antony', email: 'sanjuantony01@gmail.com', signature: 'Sanju Antony, MCA' };
+
+// Acronyms kept in capitals when an all-capitals title is tidied.
+const ACRONYMS = new Set(['QA', 'QC', 'UI', 'UX', 'AI', 'ML', 'IT', 'HR', 'SDET', 'ETL', 'API', 'UAT', 'ERP', 'SAP', 'SEO',
+  'PHP', 'AWS', 'BA', 'BI', 'GIS', 'CAD', 'MERN', 'MEAN', 'SQL', 'CRM', 'IOT', 'VLSI', 'DEVOPS', 'NET', 'JS', 'R&D', 'L1', 'L2', 'L3']);
+
+function tidyCase(text) {
+  if (text !== text.toUpperCase() || !/[A-Z]{3}/.test(text)) return text;
+  return text.toLowerCase().replace(/[a-z0-9&.+#-]+/g, (word) => (
+    ACRONYMS.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)
+  ));
+}
+
+/** "SOFTWARE TESTING TRAINEE | Freshers - 2026 Batch" -> "Software Testing Trainee" */
+export function cleanJobTitle(title) {
+  const text = String(title ?? '')
+    .replace(/\s+/g, ' ')
+    .split(/\s+[|–—]\s+|\s+-\s+(?=.*\b(?:fresher|batch|walk|urgent|immediate|hiring|opening|vacanc|location|kochi|trivandrum|calicut|kozhikode|wfo|remote|onsite|on-site)\b)/i)[0]
+    .replace(/\s*\((?=[^)]*\b(?:fresher|batch|walk|urgent|immediate|exp|experience|years?|yrs|contract|intern|month)\b)[^)]*\)/gi, '')
+    .trim();
+  return tidyCase(text || String(title ?? '').trim());
+}
+
+/** "Softnotions Technologies (P) Ltd" -> "Softnotions Technologies" */
+export function cleanCompany(company) {
+  const text = String(company ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,.-]*\((?:P|Pvt|OPC)\)\s*/gi, ' ')
+    .replace(/[\s,.-]+(?:private|pvt\.?|p\.?)\s*(?:limited|ltd\.?)?\.?$/i, '')
+    .replace(/[\s,.-]+(?:limited|ltd\.?|llp|inc\.?|corporation|corp\.?)\.?$/i, '')
+    .replace(/[\s,.-]+(?:private|pvt\.?)\.?$/i, '')
+    .trim();
+  return /^unknown$/i.test(text) ? '' : tidyCase(text);
+}
+
+/** The subject of an application to one job, taken from the job posting. */
+export function subjectForJob(job) {
+  const title = cleanJobTitle(job.title);
+  const company = cleanCompany(job.company);
+  return `Application for ${title}${company ? ` at ${company}` : ''} – ${SENDER.signature}`;
+}

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { RotateCcw, Search, Send, Square, Terminal, UserPlus } from 'lucide-react';
-import { CURRENT_EMPLOYER } from '../shared/profiles.js';
-import { CAN_SEND_DIRECT, findJobs, gmailLink, IS_STATIC, sendEmail } from './api.js';
+import { RotateCcw, Search, Square, Terminal, UserPlus, Zap } from 'lucide-react';
+import { CURRENT_EMPLOYER, SENDER, subjectForJob } from '../shared/profiles.js';
+import { findJobs, gmailLink, IS_STATIC, sendEmail } from './api.js';
 import ChipInput from './ChipInput.jsx';
 
 const SENT_KEY = 'recruitmail-sent';
@@ -29,7 +29,6 @@ const formatDate = (date) => (date
   ? new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
   : '—');
 
-const subjectFor = (job) => `Job Application for ${job.title}`;
 const isCurrentEmployer = (job) => job.company.toLowerCase().includes(CURRENT_EMPLOYER);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -45,7 +44,7 @@ const parseKeywords = (text, list) => {
   return { items: next, invalid: [] };
 };
 
-export default function JobFinder({ profile, body, accessKey, canSend, busy, setBusy, onAddRecipients, onSent }) {
+export default function JobFinder({ profile, body, accessKey, automateReady, canSend, busy, setBusy, onAddRecipients, onSent }) {
   const [keywords, setKeywordsState] = useState(() => load(keywordKey(profile.id), profile.keywords));
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -91,8 +90,8 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
     }
   };
 
-  const markSent = (job) => setSent((previous) => {
-    const next = { ...previous, [job.id]: new Date().toLocaleDateString('en-CA') };
+  const markSent = (job, manual = false) => setSent((previous) => {
+    const next = { ...previous, [job.id]: { date: new Date().toLocaleDateString('en-CA'), manual } };
     save(SENT_KEY, next);
     return next;
   });
@@ -110,7 +109,7 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
       if (index > 0) await wait(DELAY_MS);
       setProgress((previous) => ({ ...previous, [job.id]: { text: 'Sending…' } }));
       try {
-        await sendEmail({ to: emailOf(job), subject: subjectFor(job), text: body, profile: profile.id }, accessKey);
+        await sendEmail({ to: emailOf(job), subject: subjectForJob(job), text: body, profile: profile.id }, accessKey);
         sentCount += 1;
         markSent(job);
         onSent?.();
@@ -141,7 +140,7 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
 
   const statusOf = (job) => {
     if (progress[job.id]) return <span className={progress[job.id].failed ? 'text-error' : ''}>{progress[job.id].text}</span>;
-    if (sent[job.id]) return <span className="text-success">{CAN_SEND_DIRECT ? 'Sent' : 'Opened'} {formatDate(sent[job.id])}</span>;
+    if (sent[job.id]) return <span className="text-success">{sent[job.id].manual ? 'Opened in Gmail' : 'Sent'} {formatDate(sent[job.id].date ?? sent[job.id])}</span>;
     if (job.emailError) return <span className="text-error">Could not read posting</span>;
     if (!job.email) return 'No email, apply on site';
     if (isCurrentEmployer(job)) return 'Current employer';
@@ -239,7 +238,7 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
                   <th>Recruiter email</th>
                   <th>Closes</th>
                   <th>Status</th>
-                  {!CAN_SEND_DIRECT && <th>Apply</th>}
+                  <th>Send manually</th>
                 </tr>
               </thead>
               <tbody>
@@ -259,6 +258,7 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
                       <a href={job.url} target="_blank" rel="noreferrer">{job.title}</a>
                       {job.experience && <div className="job-experience">Experience: {job.experience}</div>}
                       {job.postedDate && <div className="job-experience">Posted {formatDate(job.postedDate)}</div>}
+                      <div className="job-subject">Subject: {subjectForJob(job)}</div>
                     </td>
                     <td>{job.company}</td>
                     <td className="job-email">
@@ -278,22 +278,20 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
                     </td>
                     <td className="nowrap">{formatDate(job.closingDate)}</td>
                     <td>{statusOf(job)}</td>
-                    {!CAN_SEND_DIRECT && (
-                      <td className="nowrap">
-                        {emailOf(job)
-                          ? (
-                            <a
-                              href={gmailLink({ to: emailOf(job), subject: subjectFor(job), text: body })}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={() => markSent(job)}
-                            >
-                              Open in Gmail
-                            </a>
-                          )
-                          : <a href={job.url} target="_blank" rel="noreferrer">View posting</a>}
-                      </td>
-                    )}
+                    <td className="nowrap">
+                      {emailOf(job)
+                        ? (
+                          <a
+                            href={gmailLink({ to: emailOf(job), subject: subjectForJob(job), text: body })}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => markSent(job, true)}
+                          >
+                            Open in Gmail
+                          </a>
+                        )
+                        : <a href={job.url} target="_blank" rel="noreferrer">Apply on site</a>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -301,32 +299,33 @@ export default function JobFinder({ profile, body, accessKey, canSend, busy, set
           </div>
 
           <div className="send-bar">
-            {CAN_SEND_DIRECT && (busy === 'sending'
+            {busy === 'sending'
               ? (
                 <button type="button" className="btn btn-secondary" onClick={() => { stopRequested.current = true; }}>
                   <Square size={16} /> Stop sending
                 </button>
               )
               : (
-                <button type="button" className="btn btn-primary" onClick={apply} disabled={!canSend || Boolean(busy) || chosen.length === 0}>
-                  <Send size={18} /> Send {chosen.length} {chosen.length === 1 ? 'application' : 'applications'}
+                <button type="button" className="btn btn-primary" onClick={apply} disabled={!automateReady || !canSend || Boolean(busy) || chosen.length === 0}>
+                  <Zap size={18} /> Automate send {chosen.length} {chosen.length === 1 ? 'application' : 'applications'}
                 </button>
-              ))}
+              )}
             <button
               type="button"
               className="btn btn-secondary"
               disabled={Boolean(busy) || chosen.length === 0}
-              onClick={() => onAddRecipients(chosen.map(emailOf))}
+              onClick={() => onAddRecipients(chosen.map((job) => ({ email: emailOf(job), job })))}
             >
               <UserPlus size={18} /> Add {chosen.length} to recipients
             </button>
             <span className="help-text" role="status">{summary}</span>
           </div>
-          {CAN_SEND_DIRECT && (
-            <p className="help-text">
-              Each application uses the message above, the subject “Job Application for [job title]”, and attaches <strong>{profile.resumeName}</strong>.
-            </p>
-          )}
+          <p className="help-text">
+            <strong>Automate send</strong> emails each selected recruiter from {SENDER.email}, with the message above,
+            the subject shown under the job, and <strong>{profile.resumeName}</strong> attached.
+            <strong> Open in Gmail</strong> lets you check and send one yourself.
+            {!automateReady && ' Automate send is not set up on this site yet; see the note at the top.'}
+          </p>
         </>
       )}
     </section>

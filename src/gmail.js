@@ -4,6 +4,7 @@
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 
 let scriptPromise = null;
 let token = null;
@@ -27,25 +28,30 @@ export function loadGoogle() {
 
 export const isSignedIn = () => Boolean(token && token.expires > Date.now() + 60_000);
 
+/** The Google account the token belongs to. */
+export const signedInEmail = () => (isSignedIn() ? token.email : '');
+
 export function signOut() {
   if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.value, () => {});
   token = null;
 }
 
-/** Opens Google's consent pop-up unless a valid token is already held. */
-export async function signIn(clientId) {
+/** Opens Google's consent pop-up unless a valid token for `expectedEmail` is already held. */
+export async function signIn(clientId, expectedEmail) {
   if (isSignedIn()) return;
   await loadGoogle();
   await new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope: SCOPE,
+      // "email" only reveals the account's address, to check it is the right one.
+      scope: `${SCOPE} email`,
+      hint: expectedEmail,
       callback: (response) => {
         if (response.error || !window.google.accounts.oauth2.hasGrantedAllScopes(response, SCOPE)) {
           reject(Object.assign(new Error('Google did not allow sending. Sign in again and tick "Send email on your behalf".'), { status: 401 }));
           return;
         }
-        token = { value: response.access_token, expires: Date.now() + Number(response.expires_in) * 1000 };
+        token = { value: response.access_token, expires: Date.now() + Number(response.expires_in) * 1000, email: '' };
         resolve();
       },
       error_callback: (error) => {
@@ -58,6 +64,16 @@ export async function signIn(clientId) {
     });
     client.requestAccessToken();
   });
+
+  const info = await fetch(USERINFO_URL, { headers: { Authorization: `Bearer ${token.value}` } })
+    .then((response) => (response.ok ? response.json() : {}))
+    .catch(() => ({}));
+  token.email = String(info.email ?? '').toLowerCase();
+  if (expectedEmail && token.email !== expectedEmail.toLowerCase()) {
+    const used = token.email || 'another account';
+    signOut();
+    throw Object.assign(new Error(`You signed in as ${used}. Emails are only sent from ${expectedEmail}; press the button again and choose that account.`), { status: 401 });
+  }
 }
 
 function base64(bytes) {
@@ -86,10 +102,11 @@ async function loadAttachment(url, name, optional) {
 }
 
 /** Builds a MIME message with a UTF-8 body and an optional PDF attachment. */
-export function buildMessage({ to, subject, text, attachment }) {
+export function buildMessage({ from, to, subject, text, attachment }) {
   const boundary = `rm-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
   const lines = [
-    `To: ${to}`,
+    ...(from ? [`From: ${header(from.name)} <${from.email}>`] : []),
+    `To: ${Array.isArray(to) ? to.join(', ') : to}`,
     `Subject: ${header(subject)}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -118,10 +135,10 @@ export function buildMessage({ to, subject, text, attachment }) {
  * Sends one email. Errors carry a status: 401 and 503 mean every further email would fail too,
  * so a batch stops, as it does with the server.
  */
-export async function sendWithGmail({ clientId, to, subject, text, attachmentUrl, attachmentName, attachmentOptional }) {
-  await signIn(clientId); // First, so the pop-up opens while the click still counts.
+export async function sendWithGmail({ clientId, from, to, subject, text, attachmentUrl, attachmentName, attachmentOptional }) {
+  await signIn(clientId, from?.email); // First, so the pop-up opens while the click still counts.
   const attachment = attachmentUrl ? await loadAttachment(attachmentUrl, attachmentName, attachmentOptional) : null;
-  const raw = base64Text(buildMessage({ to, subject, text, attachment })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const raw = base64Text(buildMessage({ from, to, subject, text, attachment })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   let response;
   try {

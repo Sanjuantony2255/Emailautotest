@@ -4,7 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import nodemailer from 'nodemailer';
 import { EMAIL, splitAddresses } from '../shared/emails.js';
-import { profiles } from '../shared/profiles.js';
+import { profiles, SENDER } from '../shared/profiles.js';
 import { searchJobs } from './jobs.js';
 
 const MAX_RECIPIENTS = 10;
@@ -91,6 +91,7 @@ export function createApp({ mailer = gmailMailer, search = searchJobs } = {}) {
     res.set('Cache-Control', 'no-store').json({
       missingSettings: missingSettings(),
       accessKeyRequired: setting('APP_ACCESS_KEY') !== '',
+      sender: setting('GMAIL_ADDRESS'),
     });
   });
 
@@ -139,7 +140,7 @@ export function createApp({ mailer = gmailMailer, search = searchJobs } = {}) {
 
     try {
       await mailer.send({
-        from: setting('GMAIL_ADDRESS'),
+        from: { name: SENDER.name, address: setting('GMAIL_ADDRESS') },
         to: recipients,
         subject: subject.trim(),
         text,
