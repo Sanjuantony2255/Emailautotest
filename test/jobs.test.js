@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { matchKeywords } from '../shared/matching.js';
 import { profiles } from '../shared/profiles.js';
-import { parseInfoparkEmail, parseInfoparkList, parseTechnoparkEmail, parseTechnoparkList } from '../server/jobs.js';
+import { parseCyberparkList, parseInfoparkEmails, parseInfoparkList, parseTechnoparkEmails, parseTechnoparkList } from '../server/jobs.js';
 
 const matches = (title, profile) => matchKeywords(title, profiles[profile].keywords).length > 0;
 
@@ -50,8 +50,8 @@ test('reads Infopark cards, ignoring the commented-out link', () => {
 
 test('finds the recruiter email, not the park office email', () => {
   const office = '<a href="mailto:info@infopark.in">x</a>';
-  assert.equal(parseInfoparkEmail(`${office}<a href="mailto:hr@acme.com?subject=Hi">y</a>`), 'hr@acme.com');
-  assert.equal(parseInfoparkEmail(`${office}<img src="logo@2x.png">`), '');
+  assert.deepEqual(parseInfoparkEmails(`${office}<a href="mailto:hr@acme.com?subject=Hi">y</a>`), ['hr@acme.com']);
+  assert.deepEqual(parseInfoparkEmails(`${office}<img src="logo@2x.png"><script src="lib@1.2.3"></script>`), []);
 });
 
 test('reads Technopark listings and emails', () => {
@@ -62,5 +62,31 @@ test('reads Technopark listings and emails', () => {
   assert.equal(lastPage, 16);
   assert.equal(jobs[0].company, 'Unknown');
   const page = JSON.stringify({ props: { jobListing: { contact_email: 'hr@acme.in' } } }).replaceAll('"', '&quot;');
-  assert.equal(parseTechnoparkEmail(`<div data-page="${page}">`), 'hr@acme.in');
+  assert.deepEqual(parseTechnoparkEmails(`<div data-page="${page}">`), ['hr@acme.in']);
+});
+
+test('ranks the recruiter address above general ones, and reads hidden addresses', () => {
+  const page = JSON.stringify({ props: { jobListing: {
+    contact_email: '',
+    job_description: '<p>Questions: info@acme.in. Send your CV to careers [at] acme [dot] in or payroll@acme.in</p>',
+  } } }).replaceAll('"', '&quot;');
+  assert.deepEqual(parseTechnoparkEmails(`<div data-page="${page}">`), ['careers@acme.in', 'info@acme.in', 'payroll@acme.in']);
+
+  // Cloudflare email protection: "hr@acme.com" XOR-encoded with key 0x42.
+  const hex = '42' + [...'hr@acme.com'].map((c) => (c.charCodeAt(0) ^ 0x42).toString(16).padStart(2, '0')).join('');
+  assert.deepEqual(parseInfoparkEmails(`<a class="__cf_email__" data-cfemail="${hex}">[email&#160;protected]</a>`), ['hr@acme.com']);
+});
+
+test('reads Cyberpark listings with their recruiter address, skipping filled and old ones', () => {
+  const now = Date.parse('2026-12-18T00:00:00Z');
+  const job = (id, date, meta) => ({ id, date, link: `https://cyberparks.in/job/${id}/`, title: { rendered: 'QA &#8211; Tester' }, content: { rendered: '' }, meta });
+  const { jobs } = parseCyberparkList(JSON.stringify([
+    job(1, '2026-12-10T10:00:00', { _application: 'hr@lithos.com', _company_name: 'Lithos', _filled: 0 }),
+    job(2, '2026-12-10T10:00:00', { _application: 'hr@filled.com', _company_name: 'Filled', _filled: 1 }),
+    job(3, '2026-01-01T10:00:00', { _application: 'hr@old.com', _company_name: 'Old', _filled: 0 }),
+  ]), now);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].title, 'QA – Tester');
+  assert.equal(jobs[0].email, 'hr@lithos.com');
+  assert.equal(jobs[0].postedDate, '2026-12-10');
 });

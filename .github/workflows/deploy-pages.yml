@@ -19,6 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -32,6 +33,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build:pages
+        env:
+          # Optional. With a Google OAuth client ID the site sends email itself through the Gmail API;
+          # without one, Send opens a Gmail draft. Set it under Settings > Secrets and variables > Actions > Variables.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

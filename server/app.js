@@ -3,11 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import nodemailer from 'nodemailer';
+import { EMAIL, splitAddresses } from '../shared/emails.js';
 import { profiles } from '../shared/profiles.js';
 import { searchJobs } from './jobs.js';
 
-const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 const MAX_RECIPIENTS = 10;
+const MAX_KEYWORDS = 40;
+
+/** Custom keywords typed on the page: "qa, test engineer". Falls back to the profile's own list. */
+function keywordsFrom(query, profile) {
+  const custom = String(query ?? '').split(',').map((word) => word.trim().slice(0, 50)).filter(Boolean);
+  return custom.length > 0 ? [...new Set(custom)].slice(0, MAX_KEYWORDS) : profile.keywords;
+}
 
 /** Reads a setting, forgiving the spaces and quotes that often come along when pasting into a dashboard. */
 function setting(name) {
@@ -93,7 +100,7 @@ export function createApp({ mailer = gmailMailer, search = searchJobs } = {}) {
     if (!profile || profile.keywords.length === 0) {
       return res.status(400).json({ error: 'Unknown job profile.' });
     }
-    const result = await search(profile.keywords);
+    const result = await search(keywordsFrom(req.query.keywords, profile));
     if (result.sources.every((source) => source.error)) {
       return res.status(502).json({ error: 'Infopark and Technopark could not be reached. Try again in a minute.' });
     }
@@ -115,7 +122,7 @@ export function createApp({ mailer = gmailMailer, search = searchJobs } = {}) {
     const profile = Object.hasOwn(profiles, String(id)) ? profiles[id] : null;
     if (!profile) return res.status(400).json({ error: 'Unknown profile.' });
 
-    const recipients = String(to ?? '').split(/[\s,;]+/).filter(Boolean);
+    const recipients = Array.isArray(to) ? to.map(String) : splitAddresses(to);
     const invalid = recipients.filter((address) => !EMAIL.test(address));
     if (recipients.length === 0) return res.status(400).json({ error: 'Enter at least one email address.' });
     if (invalid.length > 0) return res.status(400).json({ error: `Not a valid email address: ${invalid.join(', ')}` });

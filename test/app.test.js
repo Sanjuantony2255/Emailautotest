@@ -45,6 +45,12 @@ test('sends to several recipients with the profile resume attached', async () =>
   assert.match(raw.replace(/\r?\n/g, ''), /JVBERi0/); // "%PDF-" in base64
 });
 
+test('accepts the recipients as a list', async () => {
+  const { outbox, send } = await start();
+  assert.equal((await send({ ...message, to: ['a@example.com', 'b@example.com'] })).status, 200);
+  assert.deepEqual(outbox[0].to, ['a@example.com', 'b@example.com']);
+});
+
 test('ignores a file name supplied by the caller', async () => {
   const { outbox, send } = await start();
   await send({ ...message, resumeName: '../.env' });
@@ -109,10 +115,14 @@ test('the Ola email can go without its PDF, a job application cannot go without 
 
 test('reports partial and total search failures', async () => {
   const results = { jobs: [], sources: [{ name: 'Infopark', error: 'down' }, { name: 'Technopark', scanned: 3 }] };
-  const { base } = await start({ search: async () => results });
+  const searched = [];
+  const { base } = await start({ search: async (keywords) => { searched.push(keywords); return results; } });
+  await fetch(`${base}/api/jobs?profile=QA&keywords=${encodeURIComponent(' qa , test lead,qa')}`);
+  assert.deepEqual(searched.at(-1), ['qa', 'test lead']);
   const partial = await fetch(`${base}/api/jobs?profile=QA`);
   assert.equal(partial.status, 200);
   assert.equal(partial.headers.get('cache-control'), 'no-store');
+  assert.ok(searched.at(-1).includes('quality assurance')); // no custom keywords: the profile's own list
   results.sources[1].error = 'down';
   assert.equal((await fetch(`${base}/api/jobs?profile=QA`)).status, 502);
   assert.equal((await fetch(`${base}/api/jobs?profile=OlaComplaint`)).status, 400);

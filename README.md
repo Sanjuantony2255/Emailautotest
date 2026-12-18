@@ -1,6 +1,19 @@
 # RecruitMail Automator
 
-Finds open jobs at Infopark and Technopark Kerala that match your keywords, then emails the recruiters with the right resume attached. React + Vite frontend, Express API.
+Finds open jobs at the Kerala IT parks (Infopark, Technopark and Cyberpark) that match your keywords, finds the recruiter's email in each posting, and emails them with the right resume attached. React + Vite frontend, Express API.
+
+**Live site:** https://sanjuantony2255.github.io/Emailautotest/
+
+## Features
+
+- **Many recipients at once.** Type, or paste a whole list of, email addresses into **To**: each becomes a chip you can remove. Duplicates and invalid addresses are caught. **Send** emails every address separately, so recruiters never see each other, and shows sent / failed on each chip. If some fail, the button changes to **Send to N remaining**.
+- **Job search across three parks.** [Infopark](https://infopark.in/companies-job) (Kochi, Cherthala, Thrissur), [Technopark](https://technopark.in/job-search) (Thiruvananthapuram) and [Cyberpark](https://cyberparks.in/careers/) (Kozhikode).
+- **Recruiter email detection.** Each posting is read for addresses in its contact field, mailto links and text, including hidden forms such as `hr [at] company [dot] com` and Cloudflare-protected addresses. Park office addresses, `noreply`, placeholders and look-alikes such as `logo@2x.png` are ignored. When a posting has several addresses, HR and careers addresses come first, then named people, then `info@`-style ones; you can pick another from a drop-down.
+- **Editable keywords** per profile, remembered in your browser. Titles match as whole words, and spelling variants such as "Full-Stack", "Front End" and "React.js" count as the same keyword. Senior, lead, principal, architect and manager roles are left out.
+- **Add to recipients** puts the recruiters of the selected jobs into the To list, to send them all one email together.
+- Jobs you have already applied to are remembered in your browser and can be hidden.
+
+Keywords, templates and resume names are in `shared/profiles.js`. Resumes are in `public/`.
 
 ## Run locally
 
@@ -16,30 +29,35 @@ Open http://localhost:5173. The API runs inside the dev server, so there is noth
 
 `GMAIL_APP_PASSWORD` is a [Gmail App Password](https://myaccount.google.com/apppasswords), not your login password. `.env` is ignored by Git; never commit it.
 
-## How job search works
-
-- Reads every page of both portals and keeps jobs that are still open.
-- Matches keywords against the job title as whole words. Spelling variants such as "Full-Stack", "Front End" and "React.js" count as the same keyword.
-- Leaves out senior, lead, principal, architect and manager roles.
-- Shows the matches for review. Nothing is sent until you press **Send**. Jobs you have already emailed are remembered in your browser and skipped.
-
-Keywords, templates and resume names are in `shared/profiles.js`. Resumes are in `public/`.
-
 ## Deploy from GitHub
 
 | | GitHub Pages | Vercel |
 |---|---|---|
-| Job search | List refreshed every morning | Live |
-| Sending | Opens in Gmail; you attach the resume | One click, resume attached |
-| Server settings | None | Three environment variables |
+| Job search | Every open job, refreshed every morning; filtered by your keywords in the browser | Live |
+| Sending | With a Google client ID: one click, resume attached. Without: opens a Gmail draft | One click, resume attached |
+| Settings | None, or one variable (`GOOGLE_CLIENT_ID`) | Three environment variables |
 
 ### GitHub Pages
 
 1. Push this project to the `main` branch of a GitHub repository.
 2. In **Settings > Pages**, set **Source** to **GitHub Actions**.
-3. In **Actions**, run **Deploy to GitHub Pages**. It also runs on every push and daily at about 8 AM India time.
+3. In **Actions**, run **Deploy to GitHub Pages**. It also runs on every push and daily at about 8 AM India time, which refreshes the job list.
 
 GitHub pauses scheduled runs after 60 days without activity in a public repository; re-enable them from the Actions tab.
+
+#### Send from GitHub Pages (optional)
+
+GitHub Pages has no server, so by default **Send** opens a Gmail draft (several recipients go in Bcc) and you attach the resume yourself. To let the site send the emails itself, with the resume attached, give it a Google OAuth client ID. The site then asks you to sign in with Google the first time you press Send; the permission lasts about an hour and is kept only in the open tab.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project.
+2. **APIs & Services > Library**: enable the **Gmail API**.
+3. **APIs & Services > OAuth consent screen**: choose **External**, fill in the app name and your email, and under **Test users** add the Gmail address you send from. Leave it in **Testing**; you are its only user.
+4. **APIs & Services > Credentials > Create credentials > OAuth client ID**: type **Web application**, and under **Authorized JavaScript origins** add `https://sanjuantony2255.github.io` (your Pages address without the path; add `http://localhost:4173` too to try it locally).
+5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`; it is not a secret).
+6. In the GitHub repository: **Settings > Secrets and variables > Actions > Variables > New repository variable**, name `GOOGLE_CLIENT_ID`, value the client ID.
+7. Re-run **Deploy to GitHub Pages** in the Actions tab.
+
+Google shows a "Google hasn't verified this app" warning while the app is in Testing; choose **Continue**. Only the test users you listed can sign in.
 
 ### Vercel
 
@@ -54,7 +72,7 @@ If sending is off, the site names the settings that are missing.
 
 ## Privacy
 
-Everything in `public/` can be downloaded by anyone who opens the site, and the templates include a phone number. `.gitignore` leaves out the Ola ticket PDF (it shows a vehicle VIN and location) and two old resumes. Without the PDF, the Ola email is sent from Vercel with no attachment; to include it, remove its line from `.gitignore`.
+Everything in `public/` can be downloaded by anyone who opens the site, and the templates include a phone number. `.gitignore` leaves out the Ola ticket PDF (it shows a vehicle VIN and location) and two old resumes. Without the PDF, the Ola email is sent with no attachment; to include it, remove its line from `.gitignore`.
 
 ## Commands
 
@@ -63,5 +81,5 @@ Everything in `public/` can be downloaded by anyone who opens the site, and the 
 | `npm run dev` | Development server with the API |
 | `npm test` / `npm run lint` | Tests (no real email is sent) and code checks |
 | `npm run build` then `npm start` | Production build on http://localhost:3000 |
+| `npm run fetch-jobs` | Save every open job to `public/data/jobs.json` |
 | `npm run build:pages` | Static build with a fresh job list, as used by GitHub Pages |
-# Emailautotest
