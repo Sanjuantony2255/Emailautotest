@@ -31,6 +31,7 @@ test('reads Infopark cards, ignoring the commented-out link', () => {
   const { jobs, lastPage } = parseInfoparkList(`
     <div class="company-area job-area">
       <p class="comp-name mb-1" title="QA &amp; Test Engineer"></p><p class="job-comp-name mb-0" title="Acme"></p>
+      <img src="https://infopark.in/img/icons/location.svg"><span class="text-truncate"> Infopark Thrissur </span>
       <img src="https://infopark.in/img/icons/job.svg"><span> 1+ Years </span>
       <span>Created Date: 01-Dec-2026</span><span>End Date: 5-Jan-2027</span>
       <!--<a href="https://infopark.in/company-jobs/details/1/2">--><a href="https://infopark.in/jobs/acme/qa">Apply</a>
@@ -41,6 +42,7 @@ test('reads Infopark cards, ignoring the commented-out link', () => {
     source: 'Infopark',
     title: 'QA & Test Engineer',
     company: 'Acme',
+    location: 'Infopark Thrissur',
     experience: '1+ Years',
     postedDate: '2026-12-01',
     closingDate: '2027-01-05',

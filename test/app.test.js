@@ -127,3 +127,19 @@ test('reports partial and total search failures', async () => {
   assert.equal((await fetch(`${base}/api/jobs?profile=QA`)).status, 502);
   assert.equal((await fetch(`${base}/api/jobs?profile=OlaComplaint`)).status, 400);
 });
+
+test('passes the excluded words and the description search on, and leaves descriptions out of the response', async () => {
+  const calls = [];
+  const search = async (keywords, options) => {
+    calls.push(options);
+    return { jobs: [{ id: 'a', title: 'QA', description: 'long text' }], sources: [{ name: 'Infopark', scanned: 1 }] };
+  };
+  const { base } = await start({ search });
+  const response = await fetch(`${base}/api/jobs?profile=QA&keywords=qa&exclude=${encodeURIComponent('sales, civil')}&descriptions=1`);
+  assert.deepEqual(calls.at(-1), { exclude: ['sales', 'civil'], searchDescription: true });
+  assert.equal((await response.json()).jobs[0].description, undefined);
+  await fetch(`${base}/api/jobs?profile=QA&exclude=`);
+  assert.deepEqual(calls.at(-1), { exclude: [], searchDescription: false }); // an emptied list means none
+  await fetch(`${base}/api/jobs?profile=QA`);
+  assert.ok(calls.at(-1).exclude.includes('steel')); // no list: the profile's own
+});

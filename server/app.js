@@ -5,15 +5,26 @@ import express from 'express';
 import nodemailer from 'nodemailer';
 import { EMAIL, splitAddresses } from '../shared/emails.js';
 import { profiles, SENDER } from '../shared/profiles.js';
-import { searchJobs } from './jobs.js';
+import { SOURCE_NAMES, searchJobs } from './jobs.js';
 
 const MAX_RECIPIENTS = 10;
 const MAX_KEYWORDS = 40;
 
-/** Custom keywords typed on the page: "qa, test engineer". Falls back to the profile's own list. */
+/** A comma-separated list typed on the page: "qa, test engineer". */
+function wordsFrom(query) {
+  const words = String(query ?? '').split(',').map((word) => word.trim().slice(0, 50)).filter(Boolean);
+  return [...new Set(words)].slice(0, MAX_KEYWORDS);
+}
+
+/** Custom keywords typed on the page. Falls back to the profile's own list. */
 function keywordsFrom(query, profile) {
-  const custom = String(query ?? '').split(',').map((word) => word.trim().slice(0, 50)).filter(Boolean);
-  return custom.length > 0 ? [...new Set(custom)].slice(0, MAX_KEYWORDS) : profile.keywords;
+  const custom = wordsFrom(query);
+  return custom.length > 0 ? custom : profile.keywords;
+}
+
+/** Words that rule out a title. An empty list sent by the page means none; no list means the profile's own. */
+function excludeFrom(query, profile) {
+  return Object.hasOwn(query, 'exclude') ? wordsFrom(query.exclude) : (profile.exclude ?? []);
 }
 
 /** Reads a setting, forgiving the spaces and quotes that often come along when pasting into a dashboard. */
@@ -101,12 +112,17 @@ export function createApp({ mailer = gmailMailer, search = searchJobs } = {}) {
     if (!profile || profile.keywords.length === 0) {
       return res.status(400).json({ error: 'Unknown job profile.' });
     }
-    const result = await search(keywordsFrom(req.query.keywords, profile));
+    const result = await search(keywordsFrom(req.query.keywords, profile), {
+      exclude: excludeFrom(req.query, profile),
+      searchDescription: req.query.descriptions === '1',
+    });
     if (result.sources.every((source) => source.error)) {
-      return res.status(502).json({ error: 'Infopark and Technopark could not be reached. Try again in a minute.' });
+      return res.status(502).json({ error: `None of the job sites (${SOURCE_NAMES.join(', ')}) could be reached. Try again in a minute.` });
     }
     const complete = result.sources.every((source) => !source.error);
-    res.set('Cache-Control', complete ? 'public, max-age=0, s-maxage=600' : 'no-store').json(result);
+    // Descriptions are only needed for matching; leaving them out keeps the response small.
+    const jobs = result.jobs.map(({ description, ...job }) => job); // eslint-disable-line no-unused-vars
+    res.set('Cache-Control', complete ? 'public, max-age=0, s-maxage=600' : 'no-store').json({ ...result, jobs });
   });
 
   app.post('/api/verify-email', requireAccessKey, requireGmail, async (req, res) => {

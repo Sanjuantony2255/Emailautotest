@@ -27,8 +27,13 @@ MCA
 8921399907`,
     resumeName: "Sanju Antony QA1.pdf",
     keywords: [
-      "test", "tester", "qa", "sdet", "uat", "quality assurance", "quality analyst", 
-      "quality control", "testing"
+      "test", "tester", "testing", "qa", "sdet", "uat", "quality assurance", "quality analyst",
+      "quality engineer", "quality control", "automation tester", "selenium", "playwright", "cypress", "appium"
+    ],
+    // A title with one of these words is left out: "Quality Analyst - Steel Detailing" is not software testing.
+    exclude: [
+      "steel", "detailing", "structural", "civil", "mechanical", "bim", "medical", "food", "sales",
+      "business development", "business analyst", "consultant", "content", "recruiter", "talent acquisition"
     ]
   },
   FullStack: {
@@ -67,9 +72,15 @@ MCA
 8921399907`,
     resumeName: "Sanju Antony.pdf",
     keywords: [
-      "full stack", "fullstack", "software developer", "web developer", "mern", "mean",
-      "react developer", "node", "frontend", "backend", "software engineer trainee",
-      "application developer", "junior software engineer", "software engineer"
+      "full stack", "mern", "mean stack", "react", "next.js", "node", "express.js", "javascript", "typescript",
+      "angular", "vue", "frontend", "backend", "ui developer", "web developer", "web development",
+      "software developer", "software development", "software engineer", "application developer",
+      "junior developer", "fresher developer", "developer trainee", "trainee developer", "software trainee"
+    ],
+    // Left out even when the description lists web technologies, as company introductions often do.
+    exclude: [
+      "sales", "marketing", "business development", "consultant", "recruiter", "talent acquisition",
+      "content", "academic", "counsellor", "artist", "embedded"
     ]
   },
   AssociateSE: {
@@ -108,7 +119,15 @@ MCA
 8921399907`,
     resumeName: "Sanju Antony.pdf",
     keywords: [
-      "associate software engineer", "associate software developer"
+      "associate software engineer", "associate software developer", "associate engineer", "associate developer",
+      "software engineer trainee", "trainee software engineer", "junior software engineer", "junior software developer",
+      "graduate engineer trainee", "graduate trainee", "engineer trainee", "trainee engineer", "software trainee",
+      "developer trainee", "trainee developer", "programmer trainee", "software engineer", "software developer",
+      "software development"
+    ],
+    exclude: [
+      "sales", "marketing", "business development", "consultant", "recruiter", "talent acquisition", "content",
+      "civil", "mechanical", "structural", "electrical", "bim", "detailing", "steel"
     ]
   },
   OlaComplaint: {

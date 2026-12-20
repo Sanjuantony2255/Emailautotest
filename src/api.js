@@ -1,4 +1,4 @@
-import { matchKeywords } from '../shared/matching.js';
+import { jobFacts, matchJob } from '../shared/matching.js';
 import { profiles, SENDER } from '../shared/profiles.js';
 import { sendWithGmail } from './gmail.js';
 
@@ -31,14 +31,22 @@ export const getStatus = () => request('/api/status');
 
 let snapshot = null;
 
-/** Older snapshots only had one address per job. */
-const withEmailList = (job) => ({ ...job, emails: job.emails ?? (job.email ? [job.email] : []) });
+/** Older snapshots had one address per job, and no experience or location. */
+function complete(job) {
+  const withList = { ...job, emails: job.emails ?? (job.email ? [job.email] : []), location: job.location ?? '' };
+  return job.minExperience === undefined ? { ...withList, ...jobFacts(withList) } : withList;
+}
 
-export async function findJobs(profileId, keywords) {
+/**
+ * Jobs matching the keywords: by title, or with `searchDescription` also by description. Titles with an
+ * `exclude` word, and senior roles, are left out.
+ */
+export async function findJobs(profileId, keywords, { exclude = [], searchDescription = false } = {}) {
   if (!IS_STATIC) {
-    const query = new URLSearchParams({ profile: profileId, keywords: keywords.join(',') });
+    const query = new URLSearchParams({ profile: profileId, keywords: keywords.join(','), exclude: exclude.join(',') });
+    if (searchDescription) query.set('descriptions', '1');
     const result = await request(`/api/jobs?${query}`);
-    return { ...result, jobs: result.jobs.map(withEmailList) };
+    return { ...result, jobs: result.jobs.map(complete) };
   }
   snapshot ??= request(fileUrl('data/jobs.json'), { cache: 'no-cache' }).catch((error) => {
     snapshot = null;
@@ -49,8 +57,10 @@ export async function findJobs(profileId, keywords) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const jobs = data.jobs
     .filter((job) => !job.closingDate || job.closingDate >= today)
-    .map((job) => ({ ...withEmailList(job), matchedKeywords: matchKeywords(job.title, keywords) }))
-    .filter((job) => job.matchedKeywords.length > 0);
+    .map((job) => ({ ...job, ...matchJob(job, keywords, { exclude, searchDescription }) }))
+    .filter((job) => job.matchedIn)
+    // The description text is only needed for matching.
+    .map(({ text, ...job }) => complete(job)); // eslint-disable-line no-unused-vars
   const sources = data.sources.map((source) => ({ ...source, matched: jobs.filter((job) => job.source === source.name).length }));
   return { jobs, sources, updatedAt: data.updatedAt };
 }

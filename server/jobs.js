@@ -1,13 +1,15 @@
 import { rankEmails } from '../shared/emails.js';
-import { matchKeywords, normalizeTitle } from '../shared/matching.js';
+import { isExcludedTitle, jobFacts, matchJob, matchKeywords, normalizeTitle } from '../shared/matching.js';
 
 const INFOPARK_URL = 'https://infopark.in/companies-job';
 const TECHNOPARK_URL = 'https://technopark.in';
 const CYBERPARK_URL = 'https://cyberparks.in';
 // Cyberpark postings have no closing date; older ones are usually filled.
 const CYBERPARK_MAX_AGE_DAYS = 90;
-const CONCURRENCY = 6;
+const CONCURRENCY = 8;
 const CACHE_MS = 10 * 60 * 1000;
+// Descriptions are kept for keyword and experience searches; longer ones are cut, as the start says what matters.
+const MAX_DESCRIPTION = 6000;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
@@ -18,10 +20,15 @@ async function fetchText(url, accept = 'text/html') {
         headers: { 'User-Agent': USER_AGENT, Accept: accept },
         signal: AbortSignal.timeout(20000),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).hostname}`);
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status} from ${new URL(url).hostname}`);
+        // A missing or forbidden page stays that way; only timeouts, rate limits and server errors are retried.
+        error.final = response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status);
+        throw error;
+      }
       return await response.text();
     } catch (error) {
-      if (attempt >= 3) throw error;
+      if (attempt >= 3 || error.final) throw error;
       await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
     }
   }
@@ -66,11 +73,13 @@ export function parseInfoparkList(html) {
     if (!title || !url) continue;
     const company = card.match(/class="job-comp-name[^"]*"\s+title="([^"]*)"/)?.[1] ?? 'Unknown';
     const experience = card.match(/icons\/job\.svg"[\s\S]*?<span>([\s\S]*?)<\/span>/)?.[1] ?? '';
+    const location = card.match(/icons\/location\.svg"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? '';
     jobs.push({
       id: `infopark:${url.replace('https://infopark.in/', '')}`,
       source: 'Infopark',
       title: decodeEntities(title).trim(),
       company: decodeEntities(company).trim(),
+      location: decodeEntities(location).replace(/\s+/g, ' ').trim() || 'Infopark, Kochi',
       experience: decodeEntities(experience).replace(/\s+/g, ' ').trim(),
       postedDate: parseInfoparkDate(card.match(/Created Date:\s*([\w-]+)/)?.[1]),
       closingDate: parseInfoparkDate(card.match(/End Date:\s*([\w-]+)/)?.[1]),
@@ -88,10 +97,12 @@ export function parseTechnoparkList(json) {
     source: 'Technopark',
     title: job.job_title.trim(),
     company: job.company?.company?.trim() || 'Unknown',
+    location: 'Technopark, Thiruvananthapuram',
     experience: '',
     postedDate: job.posted_date ?? '',
     closingDate: job.closing_date ?? '',
     url: `${TECHNOPARK_URL}/job-details/${job.id}?job=${encodeURIComponent(job.job_title)}`,
+    ...(job.is_walk_in ? { walkIn: true, walkInDate: job.walk_in_start_date ?? '' } : {}),
   }));
   return { jobs, lastPage: body.last_page ?? 1 };
 }
@@ -125,24 +136,52 @@ function cloudflareText(html) {
   return [...html.matchAll(/data-cfemail="[0-9a-f]+"|email-protection#[0-9a-f]+/gi)].map((m) => m[0]).join(' ');
 }
 
-/** Recruiter addresses on an Infopark job page, best first. */
-export function parseInfoparkEmails(html) {
-  return rankEmails([[mailtoText(decodeEntities(html)), 2], [cloudflareText(html), 2], [visibleText(html), 1]]);
+/** Plain text of a description: one space between words, blank lines kept as line breaks, cut to a sane length. */
+function plainText(html) {
+  return visibleText(html)
+    .replace(/[ \t\u00a0]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+    .slice(0, MAX_DESCRIPTION);
 }
 
-/** Recruiter addresses on a Technopark job page, best first. */
-export function parseTechnoparkEmails(html) {
+/** Recruiter addresses (best first) and the description of an Infopark job page. */
+export function parseInfoparkDetails(html) {
+  const start = html.indexOf('apply-box');
+  const end = html.indexOf('<footer', start);
+  // The posting sits in the "apply-box"; the menus and footer around it say nothing about the job.
+  const posting = start >= 0 ? html.slice(start, end > start ? end : undefined) : html;
+  return {
+    emails: rankEmails([[mailtoText(decodeEntities(html)), 2], [cloudflareText(html), 2], [visibleText(html), 1]]),
+    description: plainText(posting.slice(posting.indexOf('>') + 1)),
+  };
+}
+
+/** Recruiter addresses on an Infopark job page, best first. */
+export const parseInfoparkEmails = (html) => parseInfoparkDetails(html).emails;
+
+/** Recruiter addresses (best first) and the description of a Technopark job page. */
+export function parseTechnoparkDetails(html) {
   const page = html.match(/data-page="([^"]+)"/)?.[1];
   if (!page) throw new Error('Technopark job page has an unexpected layout');
   const listing = JSON.parse(decodeEntities(page)).props?.jobListing ?? {};
-  const description = [listing.job_description, listing.preferred_skills, listing.how_to_apply, listing.remarks]
-    .filter(Boolean).join(' ');
-  return rankEmails([
-    [String(listing.contact_email ?? ''), 3],
-    [mailtoText(description), 2],
-    [visibleText(description), 1],
-  ]);
+  // The description fields hold HTML that is escaped a second time ("&lt;p&gt;"), so they are decoded again;
+  // without that, mailto: links in them are never seen.
+  const description = [listing.job_description, listing.preferred_skills, listing.walk_in_address, listing.how_to_apply, listing.remarks]
+    .filter(Boolean).map((part) => decodeEntities(part)).join('\n');
+  return {
+    emails: rankEmails([
+      [String(listing.contact_email ?? ''), 3],
+      [mailtoText(description), 2],
+      [visibleText(description), 1],
+    ]),
+    description: plainText(description),
+  };
 }
+
+/** Recruiter addresses on a Technopark job page, best first. */
+export const parseTechnoparkEmails = (html) => parseTechnoparkDetails(html).emails;
 
 /** Cyberpark Kozhikode publishes its jobs through the WordPress REST API, recruiter address included. */
 export function parseCyberparkList(json, now = Date.now()) {
@@ -153,8 +192,9 @@ export function parseCyberparkList(json, now = Date.now()) {
     .filter((job) => !Number(job.meta?._filled) && String(job.date ?? '').slice(0, 10) >= oldest)
     .map((job) => {
       const content = job.content?.rendered ?? '';
+      const application = String(job.meta?._application ?? '').trim();
       const emails = rankEmails([
-        [String(job.meta?._application ?? ''), 3],
+        [application, 3],
         [mailtoText(content), 2],
         [visibleText(content), 1],
       ]);
@@ -163,12 +203,16 @@ export function parseCyberparkList(json, now = Date.now()) {
         source: 'Cyberpark',
         title: decodeEntities(job.title?.rendered ?? '').trim(),
         company: decodeEntities(job.meta?._company_name ?? '').trim() || 'Unknown',
+        location: decodeEntities(job.meta?._job_location ?? '').trim() || 'Cyberpark, Kozhikode',
         experience: '',
         postedDate: String(job.date ?? '').slice(0, 10),
         closingDate: '',
         url: job.link,
+        // Some companies take applications on their own site instead of by email.
+        ...(/^https?:\/\//i.test(application) ? { applyUrl: application } : {}),
         email: emails[0] ?? '',
         emails,
+        description: plainText(content),
       };
     })
     .filter((job) => job.title && job.url);
@@ -181,18 +225,18 @@ const SOURCES = [
     pageUrl: (page) => `${INFOPARK_URL}?page=${page}`,
     accept: 'text/html',
     parseList: parseInfoparkList,
-    parseEmails: parseInfoparkEmails,
+    parseDetails: parseInfoparkDetails,
   },
   {
     name: 'Technopark',
     pageUrl: (page) => `${TECHNOPARK_URL}/api/paginated-jobs?page=${page}&search=&type=`,
     accept: 'application/json',
     parseList: parseTechnoparkList,
-    parseEmails: parseTechnoparkEmails,
+    parseDetails: parseTechnoparkDetails,
   },
   {
     name: 'Cyberpark',
-    // One page holds every current posting (about 40), with the recruiter address in each.
+    // One page holds every current posting (about 40), with the recruiter address and description in each.
     pageUrl: () => `${CYBERPARK_URL}/wp-json/wp/v2/job-listings?per_page=100&_fields=id,date,link,title,content,meta`,
     accept: 'application/json',
     parseList: parseCyberparkList,
@@ -202,7 +246,7 @@ const SOURCES = [
 export const SOURCE_NAMES = SOURCES.map((source) => source.name);
 
 const listCache = new Map();
-const emailCache = new Map();
+const detailCache = new Map();
 
 /** Remembers a successful result for CACHE_MS; failures are retried on the next call. */
 function cached(cache, key, load) {
@@ -228,45 +272,54 @@ function todayInIndia() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
-/** The same opening is often posted twice, or on several parks; keep one so nobody is emailed twice. */
+/**
+ * The same opening is often posted twice, or on several parks; keep one so nobody is emailed twice.
+ * Of two copies, the one whose title matched (rather than only its description) is kept.
+ */
 export function removeDuplicates(jobs) {
-  const seen = new Set();
-  return jobs.filter((job) => {
+  const kept = new Map();
+  for (const job of jobs) {
     const key = `${normalizeTitle(job.title)}|${job.email.toLowerCase() || normalizeTitle(job.company)}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+    const other = kept.get(key);
+    if (!other || (other.matchedIn === 'description' && job.matchedIn === 'title')) kept.set(key, job);
+  }
+  return [...kept.values()];
 }
 
-/** Finds the recruiter addresses of one job, from the listing itself or by reading its page. */
-async function withEmails(source, job) {
+/** Adds the recruiter addresses and description of one job, from the listing itself or by reading its page. */
+async function withDetails(source, job) {
   if (job.emails) return job;
   try {
-    const emails = await cached(emailCache, job.id, async () => source.parseEmails(await fetchText(job.url)));
-    return { ...job, email: emails[0] ?? '', emails };
+    const details = await cached(detailCache, job.id, async () => source.parseDetails(await fetchText(job.url)));
+    return { ...job, email: details.emails[0] ?? '', emails: details.emails, description: details.description };
   } catch (error) {
     console.error(`Could not read ${job.url}: ${error.message}`);
-    return { ...job, email: '', emails: [], emailError: true };
+    return { ...job, email: '', emails: [], description: '', emailError: true };
   }
 }
 
 /**
- * Reads every page of each job portal and returns the open jobs whose title matches a keyword,
- * with the recruiter addresses found in each posting. With `keywords` set to null every open job
- * is returned; the GitHub Pages snapshot uses that and filters in the browser.
+ * Reads every page of each job portal and returns the open jobs that match a keyword, with the recruiter
+ * addresses found in each posting and the experience it asks for. A keyword must be in the title, or with
+ * `searchDescription` in the description; titles with an `exclude` word, and senior roles, are left out.
+ * With `keywords` set to null every open job is returned, description included; the GitHub Pages snapshot
+ * uses that and filters in the browser.
  */
-export async function searchJobs(keywords) {
+export async function searchJobs(keywords, { exclude = [], searchDescription = false } = {}) {
   const today = todayInIndia();
   const found = await Promise.all(SOURCES.map(async (source) => {
     try {
       const listings = await cached(listCache, source.name, () => loadAllListings(source));
-      const matches = listings
-        .filter((job) => !job.closingDate || job.closingDate >= today)
-        .map((job) => ({ ...job, matchedKeywords: keywords ? matchKeywords(job.title, keywords) : [] }))
-        .filter((job) => !keywords || job.matchedKeywords.length > 0);
-      const jobs = await mapLimit(matches, (job) => withEmails(source, job));
-      return { jobs, summary: { name: source.name, scanned: listings.length } };
+      const open = listings.filter((job) => !job.closingDate || job.closingDate >= today);
+      // Only postings that can still match are read: with titles alone, those whose title has a keyword.
+      const candidates = !keywords ? open : open.filter((job) => !isExcludedTitle(job.title, exclude)
+        && (searchDescription || matchKeywords(job.title, keywords).length > 0));
+      const detailed = await mapLimit(candidates, (job) => withDetails(source, job));
+      const jobs = detailed
+        .map((job) => ({ ...job, ...(keywords ? matchJob(job, keywords, { exclude, searchDescription }) : { matchedKeywords: [], matchedIn: '' }) }))
+        .filter((job) => !keywords || job.matchedIn)
+        .map((job) => ({ ...job, ...jobFacts(job) }));
+      return { jobs, summary: { name: source.name, scanned: listings.length, open: open.length } };
     } catch (error) {
       console.error(`${source.name} search failed: ${error.message}`);
       return { jobs: [], summary: { name: source.name, scanned: 0, error: error.message } };

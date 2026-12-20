@@ -12,9 +12,16 @@ Finds open jobs at the Kerala IT parks (Infopark, Technopark and Cyberpark) that
 - **Subject from the job.** Automate send gives each application a subject made from its posting, e.g. "Application for Software Testing Trainee at Softnotions Technologies – Sanju Antony, MCA": batch, experience and location notes are dropped from the title, and "(P) Ltd"-style endings from the company. Recruiters added to the To list from the job list keep their job's subject; other addresses use the template subject.
 - **Job search across three parks.** [Infopark](https://infopark.in/companies-job) (Kochi, Cherthala, Thrissur), [Technopark](https://technopark.in/job-search) (Thiruvananthapuram) and [Cyberpark](https://cyberparks.in/careers/) (Kozhikode).
 - **Recruiter email detection.** Each posting is read for addresses in its contact field, mailto links and text, including hidden forms such as `hr [at] company [dot] com` and Cloudflare-protected addresses. Park office addresses, `noreply`, placeholders and look-alikes such as `logo@2x.png` are ignored. When a posting has several addresses, HR and careers addresses come first, then named people, then `info@`-style ones; you can pick another from a drop-down.
-- **Editable keywords** per profile, remembered in your browser. Titles match as whole words, and spelling variants such as "Full-Stack", "Front End" and "React.js" count as the same keyword. Senior, lead, principal, architect and manager roles are left out.
+- **Editable keywords** per profile, remembered in your browser. Titles match as whole words, and spelling variants such as "Full-Stack", "Front End", "React.js", ".NET"/"Dot Net" and "Jr." count as the same keyword. Senior, lead, principal, architect, manager, head and director roles are left out.
+- **Leave out titles with** (per profile, editable): words that rule a title out, such as "sales" or "civil", so "Quality Analyst - Steel Detailing" is not listed as a QA job.
+- **Search job descriptions too** (optional): also finds jobs with a general title, such as "Trainee" or "Software Engineer", whose description names at least two different keywords ("test" and "testing" count as one). They are marked "Keywords in description", listed after title matches and never selected for you.
+- **Experience.** Each posting is read for the experience it asks for: from the title ("Java Developer (5+ years)"), the park's experience field, or the description ("Experience: 1–3 Years", "2–3 years of experience"). Filter by **Experience asked** (default: up to 2 years); postings that do not say are always shown. Fresher, trainee and internship roles get a badge and can be shown alone.
+- **Filters and sorting:** posted within, park, free text (title, company, place or email); sort by best match (title match, fresher role, recruiter email, recent), newest or closing soon. **Export to CSV** saves the jobs shown.
+- **Pre-selection** picks the best job of each recruiter whose title matched, fits the experience filter and was posted in the last six months. Recruiters emailed before (by any job) are marked and not selected again.
+- **One email per recruiter per batch.** When several selected jobs share a recruiter address, Automate send emails it once and marks the others skipped.
+- Walk-in interviews (Technopark), job locations, and Cyberpark "apply on our site" links are shown.
 - **Add to recipients** puts the recruiters of the selected jobs into the To list, to send them all one email together.
-- Jobs you have already applied to are remembered in your browser and can be hidden.
+- Jobs and recruiters you have already applied to are remembered in your browser and can be hidden.
 
 Keywords, templates and resume names are in `shared/profiles.js`. Resumes are in `public/`.
 
@@ -36,7 +43,7 @@ Open http://localhost:5173. The API runs inside the dev server, so there is noth
 
 | | GitHub Pages | Vercel |
 |---|---|---|
-| Job search | Every open job, refreshed every morning; filtered by your keywords in the browser | Live |
+| Job search | Every open job, refreshed every morning; filtered by your keywords in the browser (descriptions included) | Live |
 | Automate send | Needs a Google client ID (below); then one click, resume attached | One click, resume attached |
 | Send manually | Always works | Always works |
 | Settings | None, or one variable (`GOOGLE_CLIENT_ID`) | Three environment variables |
